@@ -363,6 +363,29 @@ class FusionSolarClient:
                 **self._plan(charger),
             }
 
+    def history(self, dn: str, time_zone: str, days: int) -> dict:
+        """Nombre de charges et derniere charge qui a reellement delivre de l'energie."""
+        now = int(time.time())
+        with self._lock:
+            self._ready()
+            _, charger = self._dn_ids(dn)
+            body = self._json(
+                "POST",
+                self._url("/rest/neteco/web/homemgr/v2/charger/list-charge-record"),
+                json={
+                    "timeZoneId": time_zone,
+                    "pageNo": 1,
+                    "pageSize": 20,
+                    "dnId": charger,
+                    "startTime": str(now - days * 86400),
+                    "endTime": str(now),
+                },
+            )
+        data = (body or {}).get("data") or {}
+        records = data.get("records") or []
+        last = next((r for r in records if float(r.get("totalPower") or 0) > 0), None)
+        return {"total": data.get("total"), "last": last or {}}
+
     def set_setting(self, dn: str, signal: int, value: str) -> None:
         if value not in WRITABLE.get(signal, ()):
             raise CloudError("Réglage non autorisé")

@@ -18,7 +18,7 @@ PEM = rsa.generate_private_key(65537, 2048).public_key().public_bytes(serializat
 class Cloud:
     def __init__(s):
         s.plans=json.loads(json.dumps(PLANS)); s.on=1; s.sig={20001:"11.0",20002:"0",20005:"1",20006:"1.4",20007:"1.4",538976529:"1"}
-        s.alive=False; s.captcha=False; s.bad=False; s.mangle=0; s.logins=0; s.writes=[]; s.cmds=[]; s.wrong_pw=False
+        s.alive=False; s.captcha=False; s.bad=False; s.mangle=0; s.logins=0; s.writes=[]; s.cmds=[]; s.wrong_pw=False; s.nohist=False
     def __call__(s, method, url, **k):
         path=re.sub(r"https://[^/]+","",url); j=k.get("json"); r=requests.Response(); r.status_code=200; r.url=url
         def out(b): r._content=b if isinstance(b,bytes) else json.dumps(b).encode(); return r
@@ -48,6 +48,9 @@ class Cloud:
         if path.endswith("set-config-info"):
             for c in j["changeValues"]: s.sig[int(c["id"])]=c["value"]
             return out(b"")
+        if path.endswith("list-charge-record"):
+            if s.nohist: r.status_code=500; return out(b"")
+            return out({"code":0,"data":{"total":124,"records":[{"totalPower":0,"totalTime":0,"startTime":"5","stopTime":"6","chargeMode":0},{"totalPower":3.998,"totalTime":106,"startTime":"1798024977","stopTime":"1798031356","chargeMode":1}]}})
         if path.endswith("query-plan"): return out({"switchOn":s.on,"plans":s.plans})
         if path.endswith("config-plan"):
             s.writes.append(j); s.on=j["switchOn"]
@@ -125,6 +128,24 @@ async def test_edit_restore(hass, cloud, freezer):
     with pytest.raises(HomeAssistantError,match="changé"): await call(hass,s,version=a["version"])
     await hass.services.async_call(DOMAIN,"restore_schedule",{},blocking=True)
     assert pl.signature(cloud.plans)==pl.signature(PLANS)
+    assert attrs(hass)["derniere_copie"] is None
+    with pytest.raises(HomeAssistantError,match="Aucune copie"): await hass.services.async_call(DOMAIN,"restore_schedule",{},blocking=True)
+
+async def test_undo_ignores_mode(hass, cloud):
+    await setup(hass)
+    await call(hass,[{"id":0,"debut":"09:00","fin":"21:00","mode":"solaire","puissance":8}])
+    await hass.services.async_call("select","select_option",{"entity_id":eid(hass,"mode"),"option":"pv_surplus"},blocking=True)
+    await hass.services.async_call(DOMAIN,"restore_schedule",{},blocking=True)
+    assert pl.signature(cloud.plans)==pl.signature(PLANS) and cloud.on==0
+
+async def test_history(hass, cloud):
+    await setup(hass); g=lambda k: hass.states.get(eid(hass,k)).state
+    assert (g("last_energy"),g("last_duration"),g("last_mode"),g("charge_count"))==("3.998","106.0","pv","124")
+    assert g("last_start")=="2026-12-23T11:22:57+00:00"
+
+async def test_history_down(hass, cloud):
+    cloud.nohist=True; await setup(hass)
+    assert hass.states.get(eid(hass,"last_energy")).state=="unknown" and hass.states.get(eid(hass,"status")).state=="pv_charging"
 
 @pytest.mark.parametrize("s,m",[
  ([],"au moins"),

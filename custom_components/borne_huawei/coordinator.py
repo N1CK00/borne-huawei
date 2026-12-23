@@ -19,6 +19,8 @@ from .api import AuthError, CaptchaRequired, CloudError, FusionSolarClient
 from .const import (
     CONF_CHARGER_DN,
     DOMAIN,
+    HISTORY_DAYS,
+    HISTORY_SECONDS,
     MAX_BACKUPS,
     MODE_NOW,
     MODE_PV,
@@ -54,9 +56,15 @@ class ChargerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self._memo: dict[str, Any] = {"backups": []}
         self._writing = asyncio.Lock()
+        self._history: dict[str, Any] = {"total": None, "last": {}}
+        self._history_due = 0.0
 
     async def async_load(self) -> None:
         self._memo = await self._store.async_load() or {"backups": []}
+        if self._memo.get("format") != 2:
+            # Avant la 1.1, annuler une modification en gardait aussi une copie.
+            self._memo["format"] = 2
+            self._memo["backups"] = []
 
     @property
     def backups(self) -> list[dict]:
@@ -81,6 +89,20 @@ class ChargerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await self._remember(version)
         data["version"] = version
         data["drift"] = utc_offset() - self._memo["offset"]
+
+        # L'historique est un plus : s'il echoue, l'etat de la borne reste valable.
+        if self.hass.loop.time() >= self._history_due:
+            self._history_due = self.hass.loop.time() + HISTORY_SECONDS
+            try:
+                self._history = await self._run(
+                    self.client.history,
+                    self.dn,
+                    self.hass.config.time_zone,
+                    HISTORY_DAYS,
+                )
+            except (CloudError, AttributeError, TypeError, ValueError) as err:
+                _LOGGER.debug("Historique des charges indisponible : %s", err)
+        data["history"] = self._history
         return data
 
     async def _remember(self, version: str) -> None:
@@ -108,7 +130,10 @@ class ChargerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 await self.async_refresh()
 
     async def _replace(
-        self, change: Callable[[dict], tuple[list[dict], bool]], expected: str | None
+        self,
+        change: Callable[[dict], tuple[list[dict], bool]],
+        expected: str | None,
+        keep_copy: bool = True,
     ) -> None:
         before = await self._run(self.client.read_plans, self.dn)
         if expected and pl.version(before["plans"]) != expected:
@@ -120,13 +145,14 @@ class ChargerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         if not plans:
             raise pl.PlanError("Aucun planning : crée d'abord un créneau")
-        if before["plans"]:
+        changed = pl.signature(plans) != pl.signature(before["plans"])
+        if keep_copy and changed and before["plans"]:
             self._memo["backups"] = (
                 self.backups + [{"date": dt_util.now().isoformat(), **before}]
             )[-MAX_BACKUPS:]
             await self._store.async_save(self._memo)
         await self._run(self.client.write_plans, self.dn, before, plans, on)
-        if pl.signature(plans) != pl.signature(before["plans"]):
+        if changed:
             await self._remember(pl.version(plans))
 
     async def async_set_slots(
@@ -145,9 +171,16 @@ class ChargerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not self.backups:
             raise HomeAssistantError("Aucune copie de plannings enregistrée")
         copy = self.backups[-1]
-        await self._write(
-            lambda: self._replace(lambda _: (copy["plans"], copy["on"]), None)
-        )
+
+        async def action() -> None:
+            # Seuls les creneaux sont annules, pas le mode de charge choisi depuis.
+            await self._replace(
+                lambda b: (copy["plans"], b["on"]), None, keep_copy=False
+            )
+            self._memo["backups"] = self.backups[:-1]
+            await self._store.async_save(self._memo)
+
+        await self._write(action)
 
     async def async_realign(self) -> None:
         drift = self.data["drift"]

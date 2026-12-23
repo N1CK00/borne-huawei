@@ -124,6 +124,44 @@
       },
       "plans": {
         "name": "Plannings"
+      },
+      "last_energy": {
+        "name": "Énergie de la dernière charge"
+      },
+      "last_duration": {
+        "name": "Durée de la dernière charge"
+      },
+      "last_start": {
+        "name": "Début de la dernière charge"
+      },
+      "last_end": {
+        "name": "Fin de la dernière charge"
+      },
+      "last_mode": {
+        "name": "Mode de la dernière charge",
+        "state": {
+          "normal": "Normale",
+          "pv": "Solaire"
+        }
+      },
+      "charge_count": {
+        "name": "Charges sur 180 jours"
+      },
+      "cable": {
+        "name": "Câble",
+        "state": {
+          "locked": "Verrouillé",
+          "unlocked": "Déverrouillé"
+        }
+      },
+      "current_a": {
+        "name": "Courant phase A"
+      },
+      "current_b": {
+        "name": "Courant phase B"
+      },
+      "current_c": {
+        "name": "Courant phase C"
       }
     }
   },

@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -10,6 +11,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import (
     EntityCategory,
+    UnitOfElectricCurrent,
     UnitOfEnergy,
     UnitOfPower,
     UnitOfTemperature,
@@ -17,7 +19,7 @@ from homeassistant.const import (
 )
 
 from . import plans as pl
-from .const import SIG_GRID_MAX, SIG_POWER_LIMIT, SIG_PV_START, STATUS
+from .const import CHARGE_MODES, SIG_GRID_MAX, SIG_POWER_LIMIT, SIG_PV_START, STATUS
 from .coordinator import utc_offset
 from .entity import ChargerEntity
 
@@ -39,6 +41,22 @@ def _number(group: str, signal: int):
     return read
 
 
+def _last(field: str, convert: Callable[[Any], Any]):
+    """Valeur de la derniere charge."""
+
+    def read(data: dict):
+        try:
+            return convert(data["history"]["last"][field])
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    return read
+
+
+def _moment(value: Any) -> datetime:
+    return datetime.fromtimestamp(int(value), UTC)
+
+
 _KW = {"device_class": DC.POWER, "native_unit_of_measurement": UnitOfPower.KILO_WATT}
 _KWH = {
     "device_class": DC.ENERGY,
@@ -46,6 +64,12 @@ _KWH = {
     "state_class": SC.TOTAL_INCREASING,
 }
 _DIAG = EntityCategory.DIAGNOSTIC
+_AMP = {
+    "device_class": DC.CURRENT,
+    "native_unit_of_measurement": UnitOfElectricCurrent.AMPERE,
+    "state_class": SC.MEASUREMENT,
+    "entity_category": _DIAG,
+}
 
 SENSORS = (
     Desc(
@@ -64,6 +88,38 @@ SENSORS = (
         value=_number("connector", 10036),
     ),
     Desc(key="total_energy", value=_number("charger", 10008), **_KWH),
+    Desc(
+        key="last_energy",
+        device_class=DC.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        value=_last("totalPower", float),
+    ),
+    Desc(
+        key="last_duration",
+        device_class=DC.DURATION,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        value=_last("totalTime", float),
+    ),
+    Desc(key="last_start", device_class=DC.TIMESTAMP, value=_last("startTime", _moment)),
+    Desc(key="last_end", device_class=DC.TIMESTAMP, value=_last("stopTime", _moment)),
+    Desc(
+        key="last_mode",
+        device_class=DC.ENUM,
+        options=list(CHARGE_MODES.values()),
+        value=_last("chargeMode", lambda v: CHARGE_MODES.get(int(v))),
+    ),
+    Desc(key="charge_count", value=lambda d: d["history"]["total"]),
+    Desc(
+        key="cable",
+        device_class=DC.ENUM,
+        options=["locked", "unlocked"],
+        value=lambda d: {"0": "locked", "1": "unlocked"}.get(
+            str(d["connector"].get(10023))
+        ),
+    ),
+    Desc(key="current_a", value=_number("connector", 10032), **_AMP),
+    Desc(key="current_b", value=_number("connector", 10034), **_AMP),
+    Desc(key="current_c", value=_number("connector", 10033), **_AMP),
     Desc(
         key="temperature",
         device_class=DC.TEMPERATURE,

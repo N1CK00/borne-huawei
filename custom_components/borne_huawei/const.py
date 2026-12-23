@@ -8,7 +8,7 @@ CONF_CHARGER_NAME = "charger_name"
 SCAN_SECONDS = 60
 MAX_BACKUPS = 20
 MAX_SLOTS = 8
-CARD_VERSION = "1.0.0"
+CARD_VERSION = "1.1.0"
 CARD_URL = "/borne_huawei/carte.js"
 
 SUBDOMAINS = [
@@ -35,6 +35,11 @@ WRITABLE = {
     SIG_CABLE_LOCK: {"0", "1", "2"},
     SIG_DYNAMIC_POWER: {"0", "1"},
 }
+
+# Historique des charges : lu moins souvent que l'etat, il change peu.
+HISTORY_DAYS = 180
+HISTORY_SECONDS = 300
+CHARGE_MODES = {0: "normal", 1: "pv"}
 
 CABLE_LOCK = {"0": "always", "1": "while_charging", "2": "after_insert"}
 
