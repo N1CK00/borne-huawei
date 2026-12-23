@@ -1,3 +1,5 @@
+<p align="center"><img src="custom_components/borne_huawei/brand/icon.png" alt="Icône Borne Huawei" width="128"></p>
+
 # Borne Huawei pour Home Assistant
 
 Pilote une borne de recharge Huawei SCharger depuis Home Assistant, à travers le cloud FusionSolar : mode de charge, démarrage et arrêt, verrouillage du câble, et modification des plannings en heure locale. Une carte de tableau de bord est fournie.
