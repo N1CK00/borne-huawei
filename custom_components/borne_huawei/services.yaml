@@ -1,0 +1,15 @@
+set_schedule:
+  fields:
+    slots:
+      required: true
+      example: '[{"debut": "08:00", "fin": "22:00", "mode": "solaire", "puissance": 11}]'
+      selector:
+        object:
+    enabled:
+      selector:
+        boolean:
+    version:
+      selector:
+        text:
+restore_schedule:
+realign_schedule:

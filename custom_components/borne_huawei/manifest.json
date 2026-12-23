@@ -1,0 +1,12 @@
+{
+  "domain": "borne_huawei",
+  "name": "Borne Huawei",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["http", "frontend"],
+  "documentation": "https://github.com/Matthias2703/FusionSolarPlus",
+  "integration_type": "device",
+  "iot_class": "cloud_polling",
+  "requirements": [],
+  "version": "1.0.0"
+}

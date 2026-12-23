@@ -1,0 +1,193 @@
+"""Lecture periodique et modifications de la borne."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import timedelta
+import logging
+from typing import Any, Callable
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from . import plans as pl
+from .api import AuthError, CaptchaRequired, CloudError, FusionSolarClient
+from .const import (
+    CONF_CHARGER_DN,
+    DOMAIN,
+    MAX_BACKUPS,
+    MODE_NOW,
+    MODE_PV,
+    MODE_SCHEDULED,
+    SCAN_SECONDS,
+    SIG_POWER_LIMIT,
+    SIG_WORKING_MODE,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def utc_offset() -> int:
+    """Decalage local actuel, en minutes."""
+    return int(dt_util.now().utcoffset().total_seconds() // 60)
+
+
+class ChargerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    config_entry: ConfigEntry
+
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, client: FusionSolarClient
+    ) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name="Borne Huawei",
+            update_interval=timedelta(seconds=SCAN_SECONDS),
+        )
+        self.client = client
+        self.dn: str = entry.data[CONF_CHARGER_DN]
+        self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
+        self._memo: dict[str, Any] = {"backups": []}
+        self._writing = asyncio.Lock()
+
+    async def async_load(self) -> None:
+        self._memo = await self._store.async_load() or {"backups": []}
+
+    @property
+    def backups(self) -> list[dict]:
+        return self._memo["backups"]
+
+    async def _run(self, func: Callable, *args) -> Any:
+        return await self.hass.async_add_executor_job(func, *args)
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        try:
+            data = await self._run(self.client.read, self.dn)
+        except (AuthError, CaptchaRequired) as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except CloudError as err:
+            raise UpdateFailed(str(err)) from err
+
+        # Les heures sont en UTC dans le cloud : au changement d'heure elles se
+        # decalent en heure locale. On retient l'heure en vigueur a leur derniere
+        # modification pour pouvoir le signaler (jamais de correction automatique).
+        version = pl.version(data["plans"])
+        if self._memo.get("version") != version:
+            await self._remember(version)
+        data["version"] = version
+        data["drift"] = utc_offset() - self._memo["offset"]
+        return data
+
+    async def _remember(self, version: str) -> None:
+        self._memo["version"] = version
+        self._memo["offset"] = utc_offset()
+        await self._store.async_save(self._memo)
+
+    # ---- modifications --------------------------------------------------
+    async def _write(self, action: Callable) -> None:
+        if self._writing.locked():
+            raise HomeAssistantError("Une modification est déjà en cours")
+        async with self._writing:
+            try:
+                await action()
+            except pl.PlanError as err:
+                raise HomeAssistantError(str(err)) from err
+            except (AuthError, CaptchaRequired) as err:
+                self.config_entry.async_start_reauth(self.hass)
+                raise HomeAssistantError(
+                    "FusionSolar demande de se reconnecter (Appareils et services)"
+                ) from err
+            except CloudError as err:
+                raise HomeAssistantError(str(err)) from err
+            finally:
+                await self.async_refresh()
+
+    async def _replace(
+        self, change: Callable[[dict], tuple[list[dict], bool]], expected: str | None
+    ) -> None:
+        before = await self._run(self.client.read_plans, self.dn)
+        if expected and pl.version(before["plans"]) != expected:
+            raise pl.PlanError(
+                "Les plannings ont changé entre-temps : recharge-les avant de modifier"
+            )
+        plans, on = change(before)
+        if on == before["on"] and pl.signature(plans) == pl.signature(before["plans"]):
+            return
+        if not plans:
+            raise pl.PlanError("Aucun planning : crée d'abord un créneau")
+        if before["plans"]:
+            self._memo["backups"] = (
+                self.backups + [{"date": dt_util.now().isoformat(), **before}]
+            )[-MAX_BACKUPS:]
+            await self._store.async_save(self._memo)
+        await self._run(self.client.write_plans, self.dn, before, plans, on)
+        if pl.signature(plans) != pl.signature(before["plans"]):
+            await self._remember(pl.version(plans))
+
+    async def async_set_slots(
+        self, slots: list[dict], on: bool | None, expected: str | None
+    ) -> None:
+        low = self.data["power_min"]
+        high = float(self.data["settings"].get(SIG_POWER_LIMIT) or 11)
+
+        def change(before: dict):
+            new = pl.from_local(slots, before["plans"], utc_offset(), low, high)
+            return new, before["on"] if on is None else on
+
+        await self._write(lambda: self._replace(change, expected))
+
+    async def async_restore(self) -> None:
+        if not self.backups:
+            raise HomeAssistantError("Aucune copie de plannings enregistrée")
+        copy = self.backups[-1]
+        await self._write(
+            lambda: self._replace(lambda _: (copy["plans"], copy["on"]), None)
+        )
+
+    async def async_realign(self) -> None:
+        drift = self.data["drift"]
+        if not drift:
+            raise HomeAssistantError("Les horaires sont déjà à l'heure")
+        expected = self.data["version"]
+        await self._write(
+            lambda: self._replace(
+                lambda b: (pl.shifted(b["plans"], -drift), b["on"]), expected
+            )
+        )
+
+    async def async_set_mode(self, mode: str) -> None:
+        async def action() -> None:
+            if mode != MODE_SCHEDULED:
+                await self._run(
+                    self.client.set_setting,
+                    self.dn,
+                    SIG_WORKING_MODE,
+                    "1" if mode == MODE_PV else "0",
+                )
+            if mode == MODE_SCHEDULED or self.data["on"]:
+                await self._replace(
+                    lambda b: (b["plans"], mode == MODE_SCHEDULED), None
+                )
+
+        await self._write(action)
+
+    async def async_set_setting(self, signal: int, value: str) -> None:
+        await self._write(
+            lambda: self._run(self.client.set_setting, self.dn, signal, value)
+        )
+
+    async def async_command(self, action: str) -> None:
+        await self._write(lambda: self._run(self.client.command, self.dn, action))
+
+    @property
+    def mode(self) -> str | None:
+        if self.data["on"]:
+            return MODE_SCHEDULED
+        return {"0": MODE_NOW, "1": MODE_PV}.get(
+            self.data["settings"].get(SIG_WORKING_MODE)
+        )

@@ -1,0 +1,158 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connexion à FusionSolar",
+        "description": "Utilise les identifiants de l'app FusionSolar. Le serveur se lit au début de l'adresse du portail une fois connecté.",
+        "data": {
+          "username": "Identifiant",
+          "password": "Mot de passe",
+          "subdomain": "Serveur"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Se reconnecter à FusionSolar",
+        "description": "FusionSolar demande une nouvelle connexion. Laisse le mot de passe vide s'il n'a pas changé.",
+        "data": {
+          "password": "Nouveau mot de passe"
+        }
+      },
+      "captcha": {
+        "title": "Vérification FusionSolar",
+        "description": "Recopie les caractères de l'image.\n\n{image}",
+        "data": {
+          "code": "Caractères"
+        }
+      },
+      "charger": {
+        "title": "Choisir la borne",
+        "data": {
+          "charger_dn": "Borne"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Identifiant, mot de passe ou serveur refusé",
+      "cannot_connect": "FusionSolar ne répond pas, réessaie dans quelques minutes",
+      "wrong_code": "Code incorrect, voici une nouvelle image",
+      "unknown": "Erreur inattendue, regarde le journal"
+    },
+    "abort": {
+      "already_configured": "Cette borne est déjà configurée",
+      "reauth_successful": "Reconnexion réussie",
+      "no_charger": "Aucune borne trouvée sur ce compte",
+      "invalid_auth": "Identifiant, mot de passe ou serveur refusé"
+    }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "name": "Mode de charge",
+        "state": {
+          "charge_now": "Charge immédiate",
+          "pv_surplus": "Surplus solaire",
+          "scheduled": "Programmé"
+        }
+      },
+      "cable_lock": {
+        "name": "Verrouillage du câble",
+        "state": {
+          "always": "Toujours",
+          "while_charging": "Pendant la charge",
+          "after_insert": "Dès le branchement"
+        }
+      }
+    },
+    "switch": {
+      "dynamic_power": {
+        "name": "Puissance dynamique"
+      }
+    },
+    "button": {
+      "start": {
+        "name": "Démarrer la charge"
+      },
+      "stop": {
+        "name": "Arrêter la charge"
+      },
+      "arm": {
+        "name": "Attendre le planning"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "État",
+        "state": {
+          "no_car": "Aucune voiture",
+          "standby": "En veille",
+          "schedule_waiting": "En attente du planning",
+          "charging": "En charge",
+          "finished": "Charge terminée",
+          "fault": "Défaut",
+          "order_waiting": "En attente",
+          "upgrading": "Mise à jour",
+          "starting": "Démarrage",
+          "alarm": "Alarme",
+          "pv_waiting": "En attente de soleil",
+          "pv_charging": "Charge solaire",
+          "disabled": "Désactivée"
+        }
+      },
+      "power": {
+        "name": "Puissance"
+      },
+      "session_energy": {
+        "name": "Énergie de la session"
+      },
+      "session_duration": {
+        "name": "Durée de la session"
+      },
+      "total_energy": {
+        "name": "Énergie totale"
+      },
+      "temperature": {
+        "name": "Température"
+      },
+      "power_limit": {
+        "name": "Puissance maximale"
+      },
+      "pv_start": {
+        "name": "Surplus pour démarrer"
+      },
+      "grid_max": {
+        "name": "Appoint maximal du réseau"
+      },
+      "plans": {
+        "name": "Plannings"
+      }
+    }
+  },
+  "services": {
+    "set_schedule": {
+      "name": "Modifier les plannings",
+      "description": "Remplace les créneaux de charge (heure locale). Une copie est gardée et le résultat est relu.",
+      "fields": {
+        "slots": {
+          "name": "Créneaux",
+          "description": "Liste complète des créneaux."
+        },
+        "enabled": {
+          "name": "Planning actif",
+          "description": "Active ou désactive le mode programmé."
+        },
+        "version": {
+          "name": "Version",
+          "description": "Refuse la modification si les plannings ont changé depuis cette version."
+        }
+      }
+    },
+    "restore_schedule": {
+      "name": "Restaurer les plannings",
+      "description": "Remet les plannings d'avant la dernière modification."
+    },
+    "realign_schedule": {
+      "name": "Recaler les horaires",
+      "description": "Remet les créneaux à la bonne heure après un changement d'heure."
+    }
+  }
+}
