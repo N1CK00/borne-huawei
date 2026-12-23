@@ -18,7 +18,7 @@ PEM = rsa.generate_private_key(65537, 2048).public_key().public_bytes(serializat
 class Cloud:
     def __init__(s):
         s.plans=json.loads(json.dumps(PLANS)); s.on=1; s.sig={20001:"11.0",20002:"0",20005:"1",20006:"1.4",20007:"1.4",538976529:"1"}
-        s.alive=False; s.captcha=False; s.bad=False; s.mangle=0; s.logins=0; s.writes=[]; s.cmds=[]; s.wrong_pw=False; s.nohist=False; s.status="11"
+        s.alive=False; s.captcha=False; s.bad=False; s.mangle=0; s.logins=0; s.writes=[]; s.cmds=[]; s.wrong_pw=False; s.nohist=False; s.status="11"; s.live=False
     def __call__(s, method, url, **k):
         path=re.sub(r"https://[^/]+","",url); j=k.get("json"); r=requests.Response(); r.status_code=200; r.url=url
         def out(b): r._content=b if isinstance(b,bytes) else json.dumps(b).encode(); return r
@@ -57,7 +57,11 @@ class Cloud:
             s.plans=[{a:b for a,b in p.items() if a not in("calculatedStartTime","calculatedStopTime","repeat","valid")} for p in j["plans"]]
             if s.mangle: s.mangle-=1; s.plans=s.plans[:1]
             return out(b"")
-        s.cmds.append(path); return out(b"")
+        s.cmds.append(path)
+        if s.live:
+            if path.endswith("start-charge"): s.status="10" if s.sig[20002]=="1" else "3"
+            if path.endswith("stop-charge"): s.status="1"
+        return out(b"")
 
 @pytest.fixture(name='mock_bluetooth_adapters')
 def _bt(): yield
@@ -136,6 +140,13 @@ async def test_scheduled_stops_forced_charge(hass, cloud, freezer, hour, status,
     freezer.move_to(f"2026-12-23 {hour:02d}:12:00+00:00"); cloud.on=0; cloud.status=status; await setup(hass)
     await hass.services.async_call("select","select_option",{"entity_id":eid(hass,"mode"),"option":"scheduled"},blocking=True)
     assert cloud.on==1 and [c for c in cloud.cmds if c.endswith("stop-charge")].__len__()==stops
+
+@pytest.mark.parametrize("status,mode,cmds",[("1","pv_surplus",["start-charge"]),("10","pv_surplus",[]),("3","pv_surplus",["stop-charge","start-charge"]),("0","pv_surplus",[]),
+ ("1","charge_now",["start-charge"]),("4","charge_now",["start-charge"]),("3","charge_now",[]),("0","charge_now",[]),("5","charge_now",[])])
+async def test_mode_engages_charger(hass, cloud, status, mode, cmds):
+    cloud.status=status; cloud.live=True; await setup(hass)
+    await hass.services.async_call("select","select_option",{"entity_id":eid(hass,"mode"),"option":mode},blocking=True)
+    assert [c.rsplit("/",1)[1] for c in cloud.cmds]==cmds
 
 async def test_undo_ignores_mode(hass, cloud):
     await setup(hass)

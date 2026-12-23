@@ -11,6 +11,8 @@ const ETATS = {
   alarm: "Alarme de la borne", pv_waiting: "Attend le soleil", pv_charging: "En charge solaire",
   disabled: "Désactivée",
 };
+const CHARGE = ["charging", "pv_charging", "starting"];
+const ATTEND = ["pv_waiting", "schedule_waiting"];
 const min = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
 const nb = (v, d = 1) => Number(v).toLocaleString("fr-CH", { maximumFractionDigits: d });
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -89,6 +91,25 @@ class BorneHuaweiCard extends HTMLElement {
   _s(k) { return this._hass?.states[this._ids[k]]; }
   _v(k) { const s = this._s(k)?.state; return s === undefined || s === "unknown" || s === "unavailable" ? null : s; }
 
+  /* Creneau en cours et suivant, pour dire ce que la borne va faire. */
+  _creneaux(liste) {
+    const n = new Date(), m = n.getHours() * 60 + n.getMinutes();
+    const cours = liste.find((c) => (m - min(c.debut) + 1440) % 1440 <= (min(c.fin) - min(c.debut) + 1440) % 1440);
+    const suite = liste.filter((c) => c !== cours).sort((x, y) => (min(x.debut) - m + 1440) % 1440 - (min(y.debut) - m + 1440) % 1440)[0];
+    return [cours, suite];
+  }
+  _explique(mode, etat, a) {
+    const max = `${nb(a.puissance_max)} kW`, seuil = this._v("pv_start");
+    if (etat === "no_car") return "Branche la voiture pour charger.";
+    if (mode === "charge_now") return `Charge tout de suite, jusqu'à ${max}, même sur le réseau.`;
+    if (mode === "pv_surplus") return `Charge seulement au soleil${seuil ? `, dès ${nb(seuil)} kW de surplus` : ""}.`;
+    if (mode !== "scheduled") return "";
+    const [cours, suite] = this._creneaux(a.creneaux || []);
+    const nom = (c) => (c.mode === "solaire" ? "au soleil" : "normale");
+    const apres = suite ? ` Ensuite, charge ${nom(suite)} dès ${suite.debut}.` : "";
+    return cours ? `Charge ${nom(cours)} jusqu'à ${cours.fin}.${apres}` : `Aucun créneau en cours.${apres}`;
+  }
+
   _barre(creneaux) {
     const morceaux = [];
     for (const c of creneaux) {
@@ -115,6 +136,11 @@ class BorneHuaweiCard extends HTMLElement {
     const occupe = this._occupe, dis = occupe ? "disabled" : "";
     const detail = occupe || (etat !== "no_car" && kwh !== null ? `${nb(kwh)} kWh pour cette session` : "");
     const creneaux = this._edit || a.creneaux || [];
+    const enCharge = CHARGE.includes(etat);
+    // En « Programmé », démarrer passerait outre le planning.
+    const peutDemarrer = etat === null || (mode !== "scheduled" && etat !== "no_car" && !enCharge && !ATTEND.includes(etat));
+    const peutArreter = etat === null || enCharge;
+    const horsSoleil = etat === "charging" && (mode === "pv_surplus" || (mode === "scheduled" && this._creneaux(a.creneaux || [])[0]?.mode === "solaire"));
     let bas;
     if (this._edit) {
       bas = `<div><div class="h"><b>Modifier les plannings</b></div>${this._barre(creneaux)}</div><div>${creneaux.map((c, i) => `
@@ -140,7 +166,9 @@ class BorneHuaweiCard extends HTMLElement {
       <div class="top ${kw > 0 ? "on" : ""}"><ha-icon icon="mdi:ev-station"></ha-icon><div class="etat"><b>${ETATS[etat] || "Borne de recharge"}</b><span aria-live="polite">${esc(detail)}</span></div><div class="kw">${nb(kw)} <small>kW</small></div></div>
       ${this._msg ? `<div class="msg err" role="alert">${esc(this._msg)}</div>` : ""}
       ${this._edit ? "" : `<div class="seg">${MODES.map(([k, n, ic]) => `<button data-a="mode" data-m="${k}" class="${mode === k ? "sel" : ""}" aria-pressed="${mode === k}" ${dis}><ha-icon icon="${ic}"></ha-icon>${n}</button>`).join("")}</div>
-      <div class="row"><button class="b" data-a="start" ${dis}>Démarrer</button><button class="b" data-a="stop" ${dis}>Arrêter</button></div>
+      <div class="note">${esc(this._explique(mode, etat, a))}</div>
+      ${horsSoleil ? `<div class="msg av">La borne charge en ce moment sans attendre le soleil. Appuie sur « Arrêter »${mode === "pv_surplus" ? ", puis sur « Démarrer »," : ""} pour revenir au solaire.</div>` : ""}
+      <div class="row"><button class="b" data-a="start" ${dis || (peutDemarrer ? "" : "disabled")}>Démarrer</button><button class="b" data-a="stop" ${dis || (peutArreter ? "" : "disabled")}>Arrêter</button></div>
       ${d ? `<div class="msg av">Avec le changement d'heure, tes créneaux se sont décalés de ${Math.abs(d)} minutes.<br><button class="lien" data-a="recale" ${dis}>Remettre les bons horaires</button></div>` : ""}`}
       ${bas}</ha-card>`;
   }
@@ -169,7 +197,7 @@ class BorneHuaweiCard extends HTMLElement {
     const svc = (nom, data = {}) => h.callService("borne_huawei", nom, data);
     if (act === "mode") {
       if (b.dataset.m === this._v("mode")) return;
-      this._fais("Changement de mode, environ 10 secondes", () => h.callService("select", "select_option", { entity_id: this._ids.mode, option: b.dataset.m }));
+      this._fais("Changement de mode, 10 à 30 secondes", () => h.callService("select", "select_option", { entity_id: this._ids.mode, option: b.dataset.m }));
     } else if (act === "start" || act === "stop") {
       this._fais(act === "start" ? "Démarrage de la charge" : "Arrêt de la charge", () => h.callService("button", "press", { entity_id: this._ids[act] }));
     } else if (act === "recale") this._fais("Correction des horaires", () => svc("realign_schedule"));

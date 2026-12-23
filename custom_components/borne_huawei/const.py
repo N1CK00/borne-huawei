@@ -8,7 +8,7 @@ CONF_CHARGER_NAME = "charger_name"
 SCAN_SECONDS = 60
 MAX_BACKUPS = 20
 MAX_SLOTS = 8
-CARD_VERSION = "1.1.1"
+CARD_VERSION = "1.2.0"
 CARD_URL = "/borne_huawei/carte.js"
 
 SUBDOMAINS = [

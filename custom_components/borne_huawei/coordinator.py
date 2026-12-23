@@ -32,6 +32,7 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+PV_STATUS = ("pv_waiting", "pv_charging")
 
 
 def utc_offset() -> int:
@@ -209,8 +210,41 @@ class ChargerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
             if mode == MODE_SCHEDULED:
                 await self._stop_forced_charge()
+            else:
+                await self._engage(mode)
 
         await self._write(action)
+
+    async def _engage(self, mode: str) -> None:
+        """Fait suivre le mode choisi par la borne, sans autre bouton a presser.
+
+        Constate sur la borne : en surplus solaire elle reste en veille tant qu'on
+        ne lui envoie pas « demarrer », qui la met alors en attente du soleil. En
+        immediat elle part seule si elle attendait deja, sinon il faut la demarrer.
+        L'etat a quelques secondes de retard : on exige deux lectures identiques.
+        """
+        goal = PV_STATUS if mode == MODE_PV else ("charging",)
+        idle = ("standby", "finished", "order_waiting", "schedule_waiting")
+        previous, started, stopped = None, False, False
+        for _ in range(8):
+            await asyncio.sleep(self.client.settle)
+            data = await self._run(self.client.read, self.dn)
+            status = STATUS.get(str(data["connector"].get(10004)))
+            if status == previous:
+                if status in goal:
+                    return
+                if status in idle and not started:
+                    started = True
+                    await self._run(self.client.command, self.dn, "start")
+                    status = None
+                elif status == "charging" and mode == MODE_PV and not stopped:
+                    stopped = True
+                    await self._run(self.client.command, self.dn, "stop")
+                    status = None
+                elif status not in (*idle, "charging", "starting", *PV_STATUS):
+                    return  # pas de voiture, defaut, mise a jour...
+            previous = status
+        _LOGGER.info("La borne n'a pas encore suivi le mode %s", mode)
 
     async def _stop_forced_charge(self) -> None:
         """Arrete une charge « immediate » restee active dans un creneau solaire.

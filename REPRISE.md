@@ -1,6 +1,6 @@
 # Notes de reprise
 
-État au 23 décembre 2026, version 1.1.1.
+État au 23 décembre 2026, version 1.2.0.
 
 ## Vérifié sur une vraie borne
 
@@ -12,12 +12,18 @@ SCharger-22KT-S0, firmware V100R023C10SPC231, avec SDongle et sans EMMA, Home As
 
 Les changements de mode « programmé / surplus solaire » ont été vérifiés sur cette borne avec le fork d'origine, qui envoie les mêmes requêtes. Ils ne l'ont pas encore été séparément avec cette version.
 
+## Comportement de la borne (relevé le 23 décembre 2026, voiture branchée)
+
+- « Surplus solaire » : la borne reste « en veille ». La commande démarrer la passe « en attente de soleil » sans forcer la charge.
+- « Immédiat » : part seule si la borne était en attente ; sinon il faut la démarrer.
+- Réactiver le planning n'arrête pas une charge immédiate ; la commande arrêter la coupe et la borne attend le soleil. Vérifié avec la 1.1.1, en une dizaine de secondes.
+- Depuis la 1.2.0, choisir un mode envoie ces commandes automatiquement.
+
 ## À éclaircir
 
-- **« Immédiat » puis « Programmé ».** Réactiver le planning n'arrête pas une charge déjà lancée (constaté : 8 kW sur le réseau dans le créneau solaire). « Arrêter » la coupe aussitôt et la borne passe en attente de soleil. Depuis la 1.1.1, « Programmé » envoie cet arrêt dans un créneau solaire ; à vérifier sur la borne.
-- « Démarrer » pendant un planning force la charge à pleine puissance, sans désactiver le planning. À signaler dans la carte.
-- « Surplus solaire » choisi pendant une charge immédiate : comportement non vérifié.
 - « Attendre le planning » : jamais essayé sur la borne.
+- « Démarrer » pendant un planning : effet non isolé, le bouton est donc grisé dans la carte.
+- La charge solaire après un passage en « Solaire » reste à observer avec du soleil.
 - Verrouillage du câble et puissance dynamique : lecture vérifiée, écriture jamais essayée.
 - Captcha et changement d'heure : testés seulement sur le faux cloud. Changement d'heure réel à surveiller le 28 mars 2027.
 
