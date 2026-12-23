@@ -25,6 +25,7 @@ from .const import (
     SIG_CABLE_LOCK,
     SIG_DYNAMIC_POWER,
     SIG_GRID_MAX,
+    SIG_MAIN_BREAKER,
     SIG_POWER_LIMIT,
     SIG_PV_START,
     SIG_WORKING_MODE,
@@ -354,7 +355,9 @@ class FusionSolarClient:
                 [SIG_WORKING_MODE, SIG_CABLE_LOCK, SIG_DYNAMIC_POWER]
                 + [SIG_GRID_MAX, SIG_PV_START],
             )
-            settings.update(self._settings(charger, [SIG_POWER_LIMIT]))
+            settings.update(
+                self._settings(charger, [SIG_POWER_LIMIT, SIG_MAIN_BREAKER])
+            )
             return {
                 "connector": values(connector),
                 "charger": values(charger),

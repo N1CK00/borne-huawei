@@ -19,7 +19,7 @@ from homeassistant.const import (
 )
 
 from . import plans as pl
-from .const import CHARGE_MODES, SIG_GRID_MAX, SIG_POWER_LIMIT, SIG_PV_START, STATUS
+from .const import CHARGE_MODES, SIG_GRID_MAX, SIG_MAIN_BREAKER, SIG_POWER_LIMIT, SIG_PV_START, STATUS
 from .coordinator import utc_offset
 from .entity import ChargerEntity
 
@@ -128,6 +128,7 @@ SENSORS = (
         entity_category=_DIAG,
         value=_number("charger", 2101271),
     ),
+    Desc(key="breaker", value=_number("settings", SIG_MAIN_BREAKER), **_AMP),
     Desc(key="power_limit", entity_category=_DIAG, value=_number("settings", SIG_POWER_LIMIT), **_KW),
     Desc(key="pv_start", entity_category=_DIAG, value=_number("settings", SIG_PV_START), **_KW),
     Desc(key="grid_max", entity_category=_DIAG, value=_number("settings", SIG_GRID_MAX), **_KW),

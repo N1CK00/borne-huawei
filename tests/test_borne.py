@@ -17,7 +17,7 @@ PEM = rsa.generate_private_key(65537, 2048).public_key().public_bytes(serializat
 
 class Cloud:
     def __init__(s):
-        s.plans=json.loads(json.dumps(PLANS)); s.on=1; s.sig={20001:"11.0",20002:"0",20005:"1",20006:"1.4",20007:"1.4",538976529:"1"}
+        s.plans=json.loads(json.dumps(PLANS)); s.on=1; s.sig={20012:"24",20001:"11.0",20002:"0",20005:"1",20006:"1.4",20007:"1.4",538976529:"1"}
         s.alive=False; s.captcha=False; s.bad=False; s.mangle=0; s.logins=0; s.writes=[]; s.cmds=[]; s.wrong_pw=False; s.nohist=False; s.status="11"; s.live=False
     def __call__(s, method, url, **k):
         path=re.sub(r"https://[^/]+","",url); j=k.get("json"); r=requests.Response(); r.status_code=200; r.url=url
@@ -147,6 +147,13 @@ async def test_mode_engages_charger(hass, cloud, status, mode, cmds):
     cloud.status=status; cloud.live=True; await setup(hass)
     await hass.services.async_call("select","select_option",{"entity_id":eid(hass,"mode"),"option":mode},blocking=True)
     assert [c.rsplit("/",1)[1] for c in cloud.cmds]==cmds
+
+async def test_breaker_watch(hass, cloud):
+    from homeassistant.components.persistent_notification import _async_get_or_create_notifications as notes
+    e=await setup(hass); assert hass.states.get(eid(hass,"breaker")).state=="24.0" and not notes(hass)
+    await e.runtime_data.async_refresh(); assert not notes(hass)
+    cloud.sig[20012]="16"; await e.runtime_data.async_refresh(); await hass.async_block_till_done()
+    assert "de 24 à 16" in notes(hass)["borne_huawei_breaker"]["message"] and hass.states.get(eid(hass,"breaker")).state=="16.0"
 
 async def test_undo_ignores_mode(hass, cloud):
     await setup(hass)

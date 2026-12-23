@@ -162,6 +162,9 @@
       },
       "current_c": {
         "name": "Courant phase C"
+      },
+      "breaker": {
+        "name": "Limite par phase"
       }
     }
   },

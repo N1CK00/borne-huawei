@@ -116,7 +116,7 @@ class BorneHuaweiCard extends HTMLElement {
     if (etat !== "starting" || kw > 0.3 || !s?.last_changed || Date.now() - new Date(s.last_changed) < 60000) return "";
     const phases = (this._config?.phases || []).map((id) => Math.abs(Number(this._hass.states[id]?.state))).filter(Number.isFinite);
     const pire = phases.length ? Math.max(...phases) : null;
-    const nom = pire === null ? "" : ` En ce moment, la phase la plus chargée est à ${nb(pire / 1000)} kW (environ ${nb(pire / 230, 0)} A).`;
+    const nom = pire === null ? "" : ` En ce moment, la phase la plus chargée est à ${nb(pire / 1000)} kW (environ ${nb(pire / 230, 0)} A${this._v("breaker") ? `, pour une limite de ${nb(this._v("breaker"), 0)} A` : ""}).`;
     return `La borne est prête mais la charge ne passe pas. Souvent, la maison consomme trop sur une phase et la puissance dynamique fait patienter la borne.${nom} Si ça dure, vérifie la voiture et le câble.`;
   }
 

@@ -7,6 +7,7 @@ from datetime import timedelta
 import logging
 from typing import Any, Callable
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
@@ -26,6 +27,7 @@ from .const import (
     MODE_PV,
     MODE_SCHEDULED,
     SCAN_SECONDS,
+    SIG_MAIN_BREAKER,
     SIG_POWER_LIMIT,
     SIG_WORKING_MODE,
     STATUS,
@@ -105,7 +107,31 @@ class ChargerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except (CloudError, AttributeError, TypeError, ValueError) as err:
                 _LOGGER.debug("Historique des charges indisponible : %s", err)
         data["history"] = self._history
+        await self._watch_breaker(data["settings"].get(SIG_MAIN_BREAKER))
         return data
+
+    async def _watch_breaker(self, value: str | None) -> None:
+        """Previent si la limite par phase change : trop basse, elle bloque la charge."""
+        try:
+            now = float(value)
+        except (TypeError, ValueError):
+            return
+        before = self._memo.get("breaker")
+        if before == now:
+            return
+        self._memo["breaker"] = now
+        await self._store.async_save(self._memo)
+        if before is not None:
+            _LOGGER.warning("Limite par phase passee de %g a %g A", before, now)
+            persistent_notification.async_create(
+                self.hass,
+                f"La limite par phase est passée de {before:g} à {now:g} ampères. "
+                "Si ce n'est pas toi qui l'as changée, corrige-la dans l'app "
+                "FusionSolar : trop basse, elle bloque la charge ; trop haute, elle "
+                "ne protège plus le fusible principal.",
+                title="Borne de recharge",
+                notification_id=f"{DOMAIN}_breaker",
+            )
 
     async def _remember(self, version: str) -> None:
         self._memo["version"] = version

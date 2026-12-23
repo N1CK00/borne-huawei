@@ -8,7 +8,7 @@ CONF_CHARGER_NAME = "charger_name"
 SCAN_SECONDS = 60
 MAX_BACKUPS = 20
 MAX_SLOTS = 8
-CARD_VERSION = "1.2.1"
+CARD_VERSION = "1.3.0"
 CARD_URL = "/borne_huawei/carte.js"
 
 SUBDOMAINS = [
@@ -29,6 +29,7 @@ SIG_CABLE_LOCK = 20005
 SIG_GRID_MAX = 20006
 SIG_PV_START = 20007
 SIG_DYNAMIC_POWER = 538976529
+SIG_MAIN_BREAKER = 20012  # lecture seule : limite par phase, en amperes
 
 WRITABLE = {
     SIG_WORKING_MODE: {"0", "1"},
