@@ -44,3 +44,13 @@ Les changements de mode « programmé / surplus solaire » ont été vérifiés 
 - Ne pas écrire le signal 20001 (puissance maximale) : cela peut effacer les plannings.
 - Mise à jour : pousser sur `main`, actualiser le dépôt dans la Marketplace, installer, redémarrer.
 - Les tests demandent Python 3.14.
+
+## Recharge intelligente (automatisations Home Assistant, hors intégration)
+
+Créée le 23.12.2026, directement dans Home Assistant (pas dans ce dépôt) : `recharge_intelligente_nuit` et `recharge_intelligente_matin`.
+
+- Les plannings Huawei ne changent pas (nuit normale, journée solaire). L'automatisation choisit seulement entre les modes `scheduled` et `pv_surplus`. Si Home Assistant est arrêté avant d'avoir changé le mode, la borne suit donc son planning.
+- Nuit (21:50 à 07:55) : batterie au moins 3 % sous la cible = `scheduled` ; cible atteinte = `pv_surplus`. À 08:02, retour à `scheduled`.
+- Cible : minimum du matin. Vendredi et samedi soir, de mars à octobre, si la couverture nuageuse moyenne du lendemain (10 h à 16 h, `weather`) est sous 50 % : 25 %. « Plus de batterie demain » la remplace et relève au besoin la limite de la voiture, remise à 80 % ensuite.
+- Mode Immédiat : jamais touché. Batterie inconnue : `scheduled`.
+- Reste à vérifier en vrai : départ à 22:01, arrêt à la cible, retour du matin.
