@@ -1,6 +1,6 @@
 # Notes de reprise
 
-État au 23 décembre 2026, version 1.2.0.
+État au 23 décembre 2026, version 1.2.1.
 
 ## Vérifié sur une vraie borne
 
@@ -18,6 +18,8 @@ Les changements de mode « programmé / surplus solaire » ont été vérifiés 
 - « Immédiat » : part seule si la borne était en attente ; sinon il faut la démarrer.
 - Réactiver le planning n'arrête pas une charge immédiate ; la commande arrêter la coupe et la borne attend le soleil. Vérifié avec la 1.1.1, en une dizaine de secondes.
 - Depuis la 1.2.0, choisir un mode envoie ces commandes automatiquement.
+
+- « Démarrage » qui dure à 0 kW : la puissance dynamique bloque la charge si une phase n'a plus 6 A de libre. Constaté avec une pompe à chaleur monophasée d'environ 2 kW ; la charge est partie dès que la limite a été relevée dans l'app FusionSolar. La carte l'explique (option `phases` : la liste des capteurs de puissance par phase, en W).
 
 ## À éclaircir
 

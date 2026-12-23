@@ -110,6 +110,16 @@ class BorneHuaweiCard extends HTMLElement {
     return cours ? `Charge ${nom(cours)} jusqu'à ${cours.fin}.${apres}` : `Aucun créneau en cours.${apres}`;
   }
 
+  /* « Démarrage » qui dure : la borne propose la charge mais rien ne passe. */
+  _bloque(etat, kw) {
+    const s = this._s("status");
+    if (etat !== "starting" || kw > 0.3 || !s?.last_changed || Date.now() - new Date(s.last_changed) < 60000) return "";
+    const phases = (this._config?.phases || []).map((id) => Math.abs(Number(this._hass.states[id]?.state))).filter(Number.isFinite);
+    const pire = phases.length ? Math.max(...phases) : null;
+    const nom = pire === null ? "" : ` En ce moment, la phase la plus chargée est à ${nb(pire / 1000)} kW (environ ${nb(pire / 230, 0)} A).`;
+    return `La borne est prête mais la charge ne passe pas. Souvent, la maison consomme trop sur une phase et la puissance dynamique fait patienter la borne.${nom} Si ça dure, vérifie la voiture et le câble.`;
+  }
+
   _barre(creneaux) {
     const morceaux = [];
     for (const c of creneaux) {
@@ -140,6 +150,7 @@ class BorneHuaweiCard extends HTMLElement {
     // En « Programmé », démarrer passerait outre le planning.
     const peutDemarrer = etat === null || (mode !== "scheduled" && etat !== "no_car" && !enCharge && !ATTEND.includes(etat));
     const peutArreter = etat === null || enCharge;
+    const bloque = this._bloque(etat, kw);
     const horsSoleil = etat === "charging" && (mode === "pv_surplus" || (mode === "scheduled" && this._creneaux(a.creneaux || [])[0]?.mode === "solaire"));
     let bas;
     if (this._edit) {
@@ -163,10 +174,11 @@ class BorneHuaweiCard extends HTMLElement {
     }
     const d = a.decalage_minutes;
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>
-      <div class="top ${kw > 0 ? "on" : ""}"><ha-icon icon="mdi:ev-station"></ha-icon><div class="etat"><b>${ETATS[etat] || "Borne de recharge"}</b><span aria-live="polite">${esc(detail)}</span></div><div class="kw">${nb(kw)} <small>kW</small></div></div>
+      <div class="top ${kw > 0 ? "on" : ""}"><ha-icon icon="mdi:ev-station"></ha-icon><div class="etat"><b>${bloque ? "En attente de puissance" : ETATS[etat] || "Borne de recharge"}</b><span aria-live="polite">${esc(detail)}</span></div><div class="kw">${nb(kw)} <small>kW</small></div></div>
       ${this._msg ? `<div class="msg err" role="alert">${esc(this._msg)}</div>` : ""}
       ${this._edit ? "" : `<div class="seg">${MODES.map(([k, n, ic]) => `<button data-a="mode" data-m="${k}" class="${mode === k ? "sel" : ""}" aria-pressed="${mode === k}" ${dis}><ha-icon icon="${ic}"></ha-icon>${n}</button>`).join("")}</div>
       <div class="note">${esc(this._explique(mode, etat, a))}</div>
+      ${bloque ? `<div class="msg av">${esc(bloque)}</div>` : ""}
       ${horsSoleil ? `<div class="msg av">La borne charge en ce moment sans attendre le soleil. Appuie sur « Arrêter »${mode === "pv_surplus" ? ", puis sur « Démarrer »," : ""} pour revenir au solaire.</div>` : ""}
       <div class="row"><button class="b" data-a="start" ${dis || (peutDemarrer ? "" : "disabled")}>Démarrer</button><button class="b" data-a="stop" ${dis || (peutArreter ? "" : "disabled")}>Arrêter</button></div>
       ${d ? `<div class="msg av">Avec le changement d'heure, tes créneaux se sont décalés de ${Math.abs(d)} minutes.<br><button class="lien" data-a="recale" ${dis}>Remettre les bons horaires</button></div>` : ""}`}

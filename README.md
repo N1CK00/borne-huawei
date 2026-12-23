@@ -11,6 +11,14 @@ Projet non officiel, sans lien avec Huawei. Les accès cloud utilisés ne sont p
 3. **Paramètres > Appareils et services > Ajouter une intégration > Borne Huawei**. Le serveur se lit au début de l'adresse du portail FusionSolar une fois connecté (par exemple `uni002eu5`).
 4. Ajouter la carte « Borne de recharge » au tableau de bord (`type: custom:borne-huawei-card`).
 
+Pour que la carte montre la phase la plus chargée quand la charge patiente, ajoute les capteurs de puissance de ton compteur :
+
+    type: custom:borne-huawei-card
+    phases:
+      - sensor.puissance_phase_a
+      - sensor.puissance_phase_b
+      - sensor.puissance_phase_c
+
 ## Ce qu'il faut savoir
 
 - **Plannings.** Le cloud remplace toute la liste à chaque écriture. L'intégration lit deux fois, garde une copie, écrit, relit, et remet l'ancienne liste si le résultat diffère. Les 20 dernières copies sont conservées.
