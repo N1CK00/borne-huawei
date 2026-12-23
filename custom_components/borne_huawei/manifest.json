@@ -1,10 +1,11 @@
 {
   "domain": "borne_huawei",
   "name": "Borne Huawei",
-  "codeowners": [],
+  "codeowners": ["@N1CK00"],
   "config_flow": true,
   "dependencies": ["http", "frontend"],
-  "documentation": "https://github.com/Matthias2703/FusionSolarPlus",
+  "documentation": "https://github.com/N1CK00/borne-huawei",
+  "issue_tracker": "https://github.com/N1CK00/borne-huawei/issues",
   "integration_type": "device",
   "iot_class": "cloud_polling",
   "requirements": [],
