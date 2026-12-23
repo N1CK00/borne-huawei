@@ -182,6 +182,17 @@ def from_local(
     return out
 
 
+def mode_at(plans: list[dict], minute_utc: int) -> str | None:
+    """Mode du creneau quotidien en cours, None s'il n'y en a pas ou s'il est incertain."""
+    for plan in plans:
+        if not plan.get("isValid") or plan.get("repeatPeriod") != ALL_DAYS:
+            continue
+        start, stop = to_minutes(plan["startTime"]), to_minutes(plan["stopTime"])
+        if (minute_utc - start) % DAY <= (stop - start) % DAY:
+            return CLOUD_TO_MODE.get(plan.get("chargeMode"))
+    return None
+
+
 def shifted(plans: list[dict], delta: int) -> list[dict]:
     """Decale tous les plannings de `delta` minutes (changement d'heure)."""
     if any(p.get("repeatPeriod") != ALL_DAYS for p in plans):

@@ -18,7 +18,7 @@ PEM = rsa.generate_private_key(65537, 2048).public_key().public_bytes(serializat
 class Cloud:
     def __init__(s):
         s.plans=json.loads(json.dumps(PLANS)); s.on=1; s.sig={20001:"11.0",20002:"0",20005:"1",20006:"1.4",20007:"1.4",538976529:"1"}
-        s.alive=False; s.captcha=False; s.bad=False; s.mangle=0; s.logins=0; s.writes=[]; s.cmds=[]; s.wrong_pw=False; s.nohist=False
+        s.alive=False; s.captcha=False; s.bad=False; s.mangle=0; s.logins=0; s.writes=[]; s.cmds=[]; s.wrong_pw=False; s.nohist=False; s.status="11"
     def __call__(s, method, url, **k):
         path=re.sub(r"https://[^/]+","",url); j=k.get("json"); r=requests.Response(); r.status_code=200; r.url=url
         def out(b): r._content=b if isinstance(b,bytes) else json.dumps(b).encode(); return r
@@ -42,7 +42,7 @@ class Cloud:
         if path.endswith("device-list"): return out({"data":[{"dn":"NE=2","name":"NS1","mocTypeName":"Borne"}]})
         if path.endswith("/tree"): return out({"childList":[{"elementId":"10"}]})
         if path.endswith("mo-details"): return out({"data":{"mo":{"dnId":20}}})
-        if path.endswith("get-realtime-info"): return out({"10":[{"id":10004,"value":"11"},{"id":10013,"value":"2.1"},{"id":10035,"value":"4"},{"id":10036,"value":"3600"}],"20":[{"id":10007,"value":"SCharger-22KT-S0"},{"id":10008,"value":"2660"},{"id":10001,"value":"C231"}]})
+        if path.endswith("get-realtime-info"): return out({"10":[{"id":10004,"value":s.status},{"id":10013,"value":"2.1"},{"id":10035,"value":"4"},{"id":10036,"value":"3600"}],"20":[{"id":10007,"value":"SCharger-22KT-S0"},{"id":10008,"value":"2660"},{"id":10001,"value":"C231"}]})
         if path.endswith("get-config-info"):
             c=j["conditions"][0]; return out({str(c["dnId"]):[{"id":i,"value":s.sig[i],"ranges":[{"minValue":4.1,"maxValue":11}]} for i in c["signals"]]})
         if path.endswith("set-config-info"):
@@ -130,6 +130,12 @@ async def test_edit_restore(hass, cloud, freezer):
     assert pl.signature(cloud.plans)==pl.signature(PLANS)
     assert attrs(hass)["derniere_copie"] is None
     with pytest.raises(HomeAssistantError,match="Aucune copie"): await hass.services.async_call(DOMAIN,"restore_schedule",{},blocking=True)
+
+@pytest.mark.parametrize("hour,status,stops",[(16,"3",1),(16,"11",0),(16,"10",0),(23,"3",0),(3,"3",0)])
+async def test_scheduled_stops_forced_charge(hass, cloud, freezer, hour, status, stops):
+    freezer.move_to(f"2026-12-23 {hour:02d}:12:00+00:00"); cloud.on=0; cloud.status=status; await setup(hass)
+    await hass.services.async_call("select","select_option",{"entity_id":eid(hass,"mode"),"option":"scheduled"},blocking=True)
+    assert cloud.on==1 and [c for c in cloud.cmds if c.endswith("stop-charge")].__len__()==stops
 
 async def test_undo_ignores_mode(hass, cloud):
     await setup(hass)

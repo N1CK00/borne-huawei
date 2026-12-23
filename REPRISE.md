@@ -1,6 +1,6 @@
 # Notes de reprise
 
-État au 23 décembre 2026, version 1.1.0.
+État au 23 décembre 2026, version 1.1.1.
 
 ## Vérifié sur une vraie borne
 
@@ -14,8 +14,10 @@ Les changements de mode « programmé / surplus solaire » ont été vérifiés 
 
 ## À éclaircir
 
-- **« Démarrer » pendant un planning.** Un appui a été suivi, moins de 30 s plus tard, du passage de « programmé » à « immédiat » (planning en pause), puis de l'arrêt de la charge, état « terminée ». Cause inconnue : effet de la commande côté Huawei, ou mode changé à part. À reproduire en relisant `query-plan` avant et après. Si la commande coupe bien le planning, l'indiquer dans la carte ou le réactiver ensuite.
-- « Arrêter » et « Attendre le planning » : jamais essayés sur la borne.
+- **« Immédiat » puis « Programmé ».** Réactiver le planning n'arrête pas une charge déjà lancée (constaté : 8 kW sur le réseau dans le créneau solaire). « Arrêter » la coupe aussitôt et la borne passe en attente de soleil. Depuis la 1.1.1, « Programmé » envoie cet arrêt dans un créneau solaire ; à vérifier sur la borne.
+- « Démarrer » pendant un planning force la charge à pleine puissance, sans désactiver le planning. À signaler dans la carte.
+- « Surplus solaire » choisi pendant une charge immédiate : comportement non vérifié.
+- « Attendre le planning » : jamais essayé sur la borne.
 - Verrouillage du câble et puissance dynamique : lecture vérifiée, écriture jamais essayée.
 - Captcha et changement d'heure : testés seulement sur le faux cloud. Changement d'heure réel à surveiller le 28 mars 2027.
 

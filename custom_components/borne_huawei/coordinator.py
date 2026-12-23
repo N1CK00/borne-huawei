@@ -28,6 +28,7 @@ from .const import (
     SCAN_SECONDS,
     SIG_POWER_LIMIT,
     SIG_WORKING_MODE,
+    STATUS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -206,8 +207,25 @@ class ChargerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 await self._replace(
                     lambda b: (b["plans"], mode == MODE_SCHEDULED), None
                 )
+            if mode == MODE_SCHEDULED:
+                await self._stop_forced_charge()
 
         await self._write(action)
+
+    async def _stop_forced_charge(self) -> None:
+        """Arrete une charge « immediate » restee active dans un creneau solaire.
+
+        Activer le planning ne coupe pas une charge deja lancee : elle continue a
+        pleine puissance sur le reseau. Une fois arretee, la borne attend le soleil.
+        Dans un creneau normal, la charge est voulue : on n'y touche pas.
+        """
+        data = await self._run(self.client.read, self.dn)
+        now = dt_util.utcnow()
+        if (
+            STATUS.get(str(data["connector"].get(10004))) == "charging"
+            and pl.mode_at(data["plans"], now.hour * 60 + now.minute) == "solaire"
+        ):
+            await self._run(self.client.command, self.dn, "stop")
 
     async def async_set_setting(self, signal: int, value: str) -> None:
         await self._write(
